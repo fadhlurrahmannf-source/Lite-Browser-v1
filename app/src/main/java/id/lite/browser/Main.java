@@ -5,9 +5,15 @@ public class Main extends Activity{
  static class Tab{WebView w;Bitmap thumb;int blocked;}
  final ArrayList<Tab> tabs=new ArrayList<>();Tab cur;
  FrameLayout box;EditText u;ProgressBar pb;TextView sh,tc;SharedPreferences sp;Dialog sw;
- static final Set<String> ADS=new HashSet<>();static final String HOME="https://duckduckgo.com/";
- void loadAds(){try{BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("hosts.txt")));String l;while((l=r.readLine())!=null){l=l.trim();if(!l.isEmpty()&&!l.startsWith("#"))ADS.add(l);}r.close();}catch(Exception e){}}
- static boolean isAd(String h){if(h==null)return false;while(true){if(ADS.contains(h))return true;int i=h.indexOf('.');if(i<0)return false;h=h.substring(i+1);}}
+ static long[] ADS=new long[0];static volatile boolean ready=false;static final String HOME="https://duckduckgo.com/";
+ static long h64(String s){long h=0xcbf29ce484222325L;for(int i=0;i<s.length();i++){h^=s.charAt(i);h*=0x100000001b3L;}return h;}
+ void loadAds(){try{BufferedReader r=new BufferedReader(new InputStreamReader(getAssets().open("hosts.txt")),1<<16);long[] a=new long[1<<20];int n=0;String l;while((l=r.readLine())!=null){l=l.trim();if(l.isEmpty()||l.charAt(0)=='#')continue;if(n==a.length)a=Arrays.copyOf(a,n*2);a[n++]=h64(l);}r.close();a=Arrays.copyOf(a,n);Arrays.sort(a);ADS=a;}catch(Exception e){}ready=true;}
+ static final String[] PATH={"/ads/","/ad/","/adserver","/adview","/adframe","/adsense","/pagead","/doubleclick","/prebid","/banner/ad","/advert","/sponsor","/popunder","/popads","/pop.js","/ads.js","/adsbygoogle","/googleads","/ad_","/ad-","/adx/","/vast/","/vpaid","/ima3","/analytics.js","/gtag/js","/gtm.js","/pixel","/track/","/tracking","/beacon","/collect?","/clicktrack","/affiliate"};
+ static final String[] HOSTW={"ad.","ads.","adserver","adservice","adsystem","advert","doubleclick","googlesyndication","googleadservices","popads","popcash","propeller","adsterra","exoclick","juicyads","trafficjunky","taboola","outbrain","mgid","revcontent","criteo","pubmatic","rubicon","openx","adnxs","smartadserver","yieldmo","adform","teads","onclick","clickadu","hilltopads","monetag","a-ads","coinzilla","bidvertiser","adcash","admaven","richpush","pushground","tracker","telemetry","metrics.","analytics."};
+ static boolean pathAd(String url){String u=url.toLowerCase();for(String p:PATH)if(u.contains(p))return true;return false;}
+ static boolean isAd(String h){if(h==null)return false;h=h.toLowerCase();for(String k:HOSTW)if(h.startsWith(k)||h.contains("."+k)||(k.indexOf('.')<0&&h.contains(k)))return true;long[] a=ADS;while(true){if(Arrays.binarySearch(a,h64(h))>=0)return true;int i=h.indexOf('.');if(i<0)return false;h=h.substring(i+1);}}
+ static final String HIDE="(function(){if(window.__lb)return;window.__lb=1;var c='[id^=\\'ad-\\'],[id^=\\'ad_\\'],[id*=\\'-ad-\\'],[class^=\\'ad-\\'],[class*=\\' ad-\\'],[class^=\\'ads\\'],[class*=\\' ads\\'],[class*=\\'advert\\'],[id*=\\'advert\\'],[class*=\\'sponsor\\'],[id*=\\'sponsor\\'],[class*=\\'banner-ad\\'],[class*=\\'adsbygoogle\\'],ins.adsbygoogle,[id^=\\'google_ads\\'],[id^=\\'div-gpt-ad\\'],[data-ad],[data-ad-slot],[data-ad-client],[aria-label=\\'Advertisement\\'],[class*=\\'taboola\\'],[id*=\\'taboola\\'],[class*=\\'outbrain\\'],[class*=\\'popup-ad\\'],[class*=\\'sticky-ad\\'],[class*=\\'ad-container\\'],[class*=\\'ad-wrapper\\'],[class*=\\'ad-slot\\'],[class*=\\'ad-banner\\'],iframe[src*=\\'ads\\'],iframe[src*=\\'doubleclick\\'],a[href*=\\'doubleclick\\'],a[href*=\\'/aclk?\\'],amp-ad,amp-embed';var s=document.createElement('style');s.textContent=c+'{display:none!important;height:0!important;min-height:0!important;visibility:hidden!important}';(document.head||document.documentElement).appendChild(s);window.open=function(){return null};})();";
+ static void hide(WebView v){try{v.evaluateJavascript(HIDE,null);}catch(Exception e){}}
  int dp(int v){return (int)(v*getResources().getDisplayMetrics().density);}
  @Override protected void onCreate(Bundle b){super.onCreate(b);setContentView(R.layout.main);sp=getSharedPreferences("p",0);if(ADS.isEmpty())new Thread(this::loadAds).start();
   box=findViewById(R.id.web);u=findViewById(R.id.url);pb=findViewById(R.id.prog);sh=findViewById(R.id.shield);tc=findViewById(R.id.tabs);
@@ -22,15 +28,17 @@ public class Main extends Activity{
   s.setLoadsImagesAutomatically(!sp.getBoolean("lite",false));s.setSupportMultipleWindows(true);
   CookieManager.getInstance().setAcceptThirdPartyCookies(w,false);
   w.setWebViewClient(new WebViewClient(){
-   public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){if(isAd(r.getUrl().getHost())){t.blocked++;if(t==cur)runOnUiThread(()->sh.setText(""+t.blocked));return new WebResourceResponse("text/plain","utf-8",new ByteArrayInputStream(new byte[0]));}return null;}
-   public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){String sc=r.getUrl().getScheme();if("http".equals(sc)||"https".equals(sc))return false;try{startActivity(new Intent(Intent.ACTION_VIEW,r.getUrl()));}catch(Exception e){}return true;}
+   public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){if(isAd(r.getUrl().getHost())||(!r.isForMainFrame()&&pathAd(r.getUrl().toString()))){t.blocked++;if(t==cur)runOnUiThread(()->sh.setText(""+t.blocked));return new WebResourceResponse("text/plain","utf-8",new ByteArrayInputStream(new byte[0]));}return null;}
+   public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){if(isAd(r.getUrl().getHost())){t.blocked++;return true;}String sc=r.getUrl().getScheme();if("http".equals(sc)||"https".equals(sc))return false;try{startActivity(new Intent(Intent.ACTION_VIEW,r.getUrl()));}catch(Exception e){}return true;}
+   public void onPageCommitVisible(WebView v,String url){hide(v);}
+   public void onPageFinished(WebView v,String url){hide(v);}
    public void onPageStarted(WebView v,String url,Bitmap f){t.blocked=0;if(t==cur){sh.setText("0");if(!u.hasFocus())u.setText(url);}}
    public void onReceivedError(WebView v,WebResourceRequest r,WebResourceError e){if(r.isForMainFrame())v.loadDataWithBaseURL(null,"<html><body style='font-family:sans-serif;padding:40px;text-align:center'><h2>Gagal memuat</h2><p>"+e.getDescription()+"</p><p>Cek koneksi lalu ⋮ → Muat ulang</p></body></html>","text/html","utf-8",r.getUrl().toString());}
    public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail d){String url=v.getUrl();int i=tabs.indexOf(t);box.removeView(v);v.destroy();t.w=make(t);if(t==cur)box.addView(t.w);t.w.loadUrl(url!=null?url:HOME);return true;}
   });
   w.setWebChromeClient(new WebChromeClient(){
    public void onProgressChanged(WebView v,int p){if(t==cur){pb.setProgress(p);pb.setVisibility(p<100?View.VISIBLE:View.GONE);}}
-   public boolean onCreateWindow(WebView v,boolean dlg,boolean gest,Message m){if(!gest)return false;Tab n=newTab(null);((WebView.WebViewTransport)m.obj).setWebView(n.w);m.sendToTarget();return true;}
+   public boolean onCreateWindow(WebView v,boolean dlg,boolean gest,Message m){if(!gest){t.blocked++;return false;}Tab n=newTab(null);((WebView.WebViewTransport)m.obj).setWebView(n.w);m.sendToTarget();return true;}
    public void onCloseWindow(WebView v){closeTab(tabs.indexOf(t));}});
   w.setDownloadListener((url,ua,cd,mt,len)->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){}});
   return w;}
