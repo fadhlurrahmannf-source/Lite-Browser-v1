@@ -1,0 +1,15 @@
+CARA DAPAT APK (gratis, dari HP juga bisa):
+1. Bikin akun github.com, klik "+" > New repository, nama: LiteBrowser, Create.
+2. Klik "uploading an existing file", upload SEMUA isi folder zip ini (termasuk folder .github).
+   Kalau folder .github gak keupload dari HP: klik Add file > Create new file,
+   ketik nama: .github/workflows/build.yml lalu tempel isi file build.yml.
+3. Buka tab "Actions" > Build APK. Tunggu ~5 menit sampai centang hijau.
+4. Klik run-nya > bagian Artifacts > download "LiteBrowser-apk" > ekstrak > install APK-nya.
+   (Izinkan "install dari sumber tidak dikenal".)
+
+CARA PALING GAMPANG (Windows):
+1. Install Git (git-scm.com) dan GitHub CLI (cli.github.com).
+2. Ekstrak zip, double-click upload-github.bat.
+3. Login GitHub di browser yang terbuka, ketik nama repo, Enter.
+4. Tunggu. Kalau sukses, folder "apk" kebuka berisi APK-nya. Pindahkan ke HP lalu install.
+Update kode nanti? Double-click upload-github.bat lagi.
